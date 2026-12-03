@@ -41,8 +41,7 @@ firebase.json
    - 或在本機執行 `firebase init hosting:github`，會自動幫你建立服務帳號並寫入 GitHub Secret
 3. **GitHub repo 設定**（Settings → Secrets and variables → Actions）
    - **Secrets** 分頁新增 `FIREBASE_SERVICE_ACCOUNT`，內容貼上整份 JSON 金鑰
-   - **Variables** 分頁新增 `FIREBASE_PROJECT_ID`，內容是你的專案 ID
-4. 把程式碼 push 到 `main`，Actions 跑完後網站就會出現在 `https://<專案ID>.web.app`
+4. 把程式碼 push 到 `main`，Actions 跑完後網站就會出現在 `https://ai-sandbox-daeeb.web.app`（專案 ID 已寫在 `.firebaserc` 與 workflow 中）
 
 之後每次 push 到 `main` 都會自動重新部署。
 
