@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>AI 測試沙盒</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">🧪 AI 測試沙盒</div>
+    <div class="top-actions">
+      <button id="btn-new" class="btn">＋ 新對話</button>
+      <button id="btn-history" class="btn">🗂 對話紀錄</button>
+      <button id="btn-params" class="btn">🎛 參數</button>
+      <button id="btn-settings" class="btn">⚙️ API Key</button>
+    </div>
+  </header>
+
+  <section id="params-bar" class="params-bar hidden">
+    <label class="field grow">
+      <span>System prompt</span>
+      <textarea id="p-system" rows="2" placeholder="（選填）給所有模型的系統指示"></textarea>
+    </label>
+    <div class="field">
+      <span><label><input type="checkbox" id="p-usetemp" /> Temperature</label> <b id="p-temp-val"></b></span>
+      <input type="range" id="p-temp" min="0" max="2" step="0.05" />
+      <small>Claude 上限為 1，超過會自動降到 1</small>
+    </div>
+    <label class="field">
+      <span>Max tokens</span>
+      <input type="number" id="p-max" min="1" step="1" />
+    </label>
+  </section>
+
+  <main id="panels" class="panels"></main>
+
+  <footer class="composer">
+    <div class="panel-toolbar">
+      <button id="btn-add-panel" class="btn small">＋ 新增模型欄位</button>
+      <span class="hint">勾選欄位左上角的方框，決定這次要送給哪些模型</span>
+    </div>
+    <div id="attachments" class="attachments"></div>
+    <div class="input-row">
+      <label class="btn icon-btn" title="上傳圖片">
+        🖼<input id="file-input" type="file" accept="image/*" multiple hidden />
+      </label>
+      <textarea id="prompt" rows="2" placeholder="輸入提示詞… Enter 送出，Shift+Enter 換行，可直接貼上圖片"></textarea>
+      <button id="btn-send" class="btn primary">送出</button>
+      <button id="btn-stop" class="btn danger hidden">停止</button>
+    </div>
+  </footer>
+
+  <!-- 設定 -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>API Key 設定</h2>
+        <button class="icon close" data-close>✕</button>
+      </div>
+      <p class="muted">API Key 只儲存在這個瀏覽器的 local storage，直接從瀏覽器呼叫各家 API，不會傳到其他伺服器。</p>
+      <div id="key-rows"></div>
+      <div class="modal-foot">
+        <button id="btn-clear-all" class="btn danger small">清除本機所有資料</button>
+        <button class="btn primary" data-close>完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 對話紀錄 -->
+  <aside id="history-drawer" class="drawer hidden">
+    <div class="modal-head">
+      <h2>對話紀錄</h2>
+      <button class="icon close" data-close-drawer>✕</button>
+    </div>
+    <div class="drawer-actions">
+      <button id="btn-export-md" class="btn small">匯出目前 (Markdown)</button>
+      <button id="btn-export-json" class="btn small">匯出目前 (JSON)</button>
+      <button id="btn-export-all" class="btn small">匯出全部 (JSON)</button>
+      <label class="btn small">匯入 JSON<input id="import-input" type="file" accept="application/json" hidden /></label>
+    </div>
+    <ul id="history-list" class="history-list"></ul>
+  </aside>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <datalist id="dl-openai"></datalist>
+  <datalist id="dl-gemini"></datalist>
+  <datalist id="dl-anthropic"></datalist>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
