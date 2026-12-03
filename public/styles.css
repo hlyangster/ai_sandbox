@@ -50,9 +50,12 @@ textarea:focus, input:focus, select:focus { border-color: var(--accent); }
 .panel.p-gemini { border-top-color: var(--gemini); }
 .panel.p-anthropic { border-top-color: var(--anthropic); }
 .panel.off { opacity: .55; }
-.panel-head { display: flex; align-items: center; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
-.panel-head select { width: 128px; flex-shrink: 0; }
-.panel-head input.model { flex: 1; min-width: 0; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.panel-head select { width: 110px; flex-shrink: 0; }
+.panel-head input.model { flex: 1 1 150px; min-width: 0; order: 9; }
+.panel-head .icon { order: 5; }
+.panel-head select { order: 1; }
+.panel-head input[type=checkbox] { order: 0; }
 .panel-head input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
 .msgs { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 .empty { color: var(--muted); text-align: center; margin: auto; font-size: 13px; line-height: 1.7; }
