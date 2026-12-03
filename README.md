@@ -40,7 +40,7 @@ firebase.json
 2. **建立服務帳號金鑰**：Google Cloud Console → IAM 與管理 → 服務帳號 → 建立服務帳號，角色給 **Firebase Hosting 管理員**（Firebase Hosting Admin），以及部署 action 需要的 **API Keys 檢視者**、**服務帳號使用者**（要用 PR 預覽網址的話，再加 **Firebase Authentication 管理員**）；建立後在「金鑰」分頁新增一把 JSON 金鑰並下載
    - 或在本機執行 `firebase init hosting:github`，會自動幫你建立服務帳號並寫入 GitHub Secret
 3. **GitHub repo 設定**（Settings → Secrets and variables → Actions）
-   - **Secrets** 分頁新增 `FIREBASE_SERVICE_ACCOUNT`，內容貼上整份 JSON 金鑰
+   - **Secrets** 分頁新增 `FIREBASE_SERVICE_ACCOUNT_AI_SANDBOX_DAEEB`（`firebase init hosting:github` 會自動建立這個名稱），內容貼上整份 JSON 金鑰
 4. 把程式碼 push 到 `main`，Actions 跑完後網站就會出現在 `https://ai-sandbox-daeeb.web.app`（專案 ID 已寫在 `.firebaserc` 與 workflow 中）
 
 之後每次 push 到 `main` 都會自動重新部署。
