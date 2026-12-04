@@ -6,14 +6,14 @@ export const PROVIDERS = {
     short: 'ChatGPT',
     keyUrl: 'https://platform.openai.com/api-keys',
     keyHint: 'sk-...',
-    fallback: ['gpt-4o-mini', 'gpt-4o'],
+    fallback: ['gpt-4o-mini', 'gpt-4o', 'gpt-image-2'],
   },
   gemini: {
     label: 'Gemini (Google)',
     short: 'Gemini',
     keyUrl: 'https://aistudio.google.com/apikey',
     keyHint: 'AIza...',
-    fallback: ['gemini-2.5-flash', 'gemini-2.5-pro'],
+    fallback: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.1-flash-image'],
   },
   anthropic: {
     label: 'Claude (Anthropic)',
@@ -24,7 +24,23 @@ export const PROVIDERS = {
   },
 };
 
+// 繪圖模型判斷：OpenAI 走 Images API；Gemini 的 *-image 模型走 generateContent + IMAGE 輸出
+export function isImageModel(provider, model = '') {
+  const m = model.toLowerCase();
+  if (provider === 'openai') return /^(gpt-image|chatgpt-image|dall-e)/.test(m);
+  if (provider === 'gemini') return /image/.test(m) && !/^imagen/.test(m);
+  return false;
+}
+
 // ---------- helpers ----------
+function b64ToBlob(data, mime) {
+  const bin = atob(data);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return new Blob([arr], { type: mime });
+}
+// 給不支援圖片的對話格式用的替代文字
+const textOf = m => m.text || (m.images?.length ? `[${m.images.length} 張圖片]` : '');
 async function errorText(res) {
   let t = '';
   try { t = await res.text(); } catch {}
@@ -64,15 +80,15 @@ async function openai({ model, key, history, params, signal, onText, onUsage }) 
   const messages = [];
   if (params.system) messages.push({ role: 'system', content: params.system });
   for (const m of history) {
-    if (m.role === 'user' && m.images?.length) {
+    if (m.role === 'user' && m.images?.some(i => i.data)) {
       messages.push({
         role: 'user',
         content: [
           ...(m.text ? [{ type: 'text', text: m.text }] : []),
-          ...m.images.map(i => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } })),
+          ...m.images.filter(i => i.data).map(i => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.data}` } })),
         ],
       });
-    } else messages.push({ role: m.role, content: m.text });
+    } else messages.push({ role: m.role, content: textOf(m) });
   }
   const body = { model, messages, stream: true, stream_options: { include_usage: true } };
   if (params.maxTokens) body.max_completion_tokens = params.maxTokens;
@@ -101,19 +117,87 @@ async function openai({ model, key, history, params, signal, onText, onUsage }) 
   }
 }
 
+// ---------- OpenAI 繪圖（Images API）----------
+const OPENAI_SIZE = { '1:1': '1024x1024', '3:2': '1536x1024', '16:9': '1536x1024', '2:3': '1024x1536', '9:16': '1024x1536' };
+const DALLE_SIZE = { '1:1': '1024x1024', '3:2': '1792x1024', '16:9': '1792x1024', '2:3': '1024x1792', '9:16': '1024x1792' };
+
+async function openaiImage({ model, key, history, params, signal, onText, onImage, onUsage, onNote }) {
+  const last = history[history.length - 1];
+  const prompt = (last?.text || '').trim();
+  if (!prompt) throw new Error('繪圖模型需要文字描述，請輸入你想畫的內容');
+  const isDalle = /^dall-e/.test(model);
+
+  // 有附圖就用附圖修改；沒有的話，延續這一欄上一張生成的圖
+  let inputs = last.images?.length ? last.images.filter(i => i.data) : null;
+  if (!inputs?.length && !isDalle) {
+    for (let i = history.length - 2; i >= 0; i--) {
+      const m = history[i];
+      const img = m.role === 'assistant' && m.images?.filter(x => x.data).at(-1);
+      if (img) { inputs = [img]; onNote('以上一張圖為基礎修改（按 ⟲ 清除可重新開始）'); break; }
+    }
+  }
+  const aspect = params.imgAspect || 'auto';
+  const size = isDalle ? DALLE_SIZE[aspect] : OPENAI_SIZE[aspect];
+  const quality = params.imgQuality && params.imgQuality !== 'auto' && !isDalle ? params.imgQuality : null;
+
+  let res;
+  if (inputs?.length) {
+    const fd = new FormData();
+    fd.append('model', model);
+    fd.append('prompt', prompt);
+    inputs.forEach((img, i) => fd.append('image[]', b64ToBlob(img.data, img.mime), `image${i}.${img.mime.split('/')[1] || 'png'}`));
+    if (size) fd.append('size', size);
+    if (quality) fd.append('quality', quality);
+    res = await fetch('https://api.openai.com/v1/images/edits', {
+      method: 'POST', signal, headers: { Authorization: `Bearer ${key}` }, body: fd,
+    });
+  } else {
+    const body = { model, prompt, n: 1 };
+    if (size) body.size = size;
+    if (quality) body.quality = quality;
+    if (isDalle) body.response_format = 'b64_json';
+    res = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST', signal,
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: JSON.stringify(body),
+    });
+  }
+  if (!res.ok) {
+    const msg = await errorText(res);
+    if (/verif/i.test(msg)) throw new Error(`${msg}\n\n提示：OpenAI 的 GPT Image 模型需要先完成組織驗證（platform.openai.com → Settings → Organization → Verify）。`);
+    throw new Error(msg);
+  }
+  const j = await res.json();
+  const mime = `image/${j.output_format === 'jpeg' ? 'jpeg' : j.output_format || 'png'}`;
+  for (const d of j.data || []) {
+    if (d.b64_json) onImage({ mime, data: d.b64_json });
+    if (d.revised_prompt) onText(`_修訂後的提示：${d.revised_prompt}_`);
+  }
+  if (j.usage) onUsage({ in: j.usage.input_tokens, out: j.usage.output_tokens });
+}
+
 // ---------- Gemini ----------
-async function gemini({ model, key, history, params, signal, onText, onUsage }) {
-  const contents = history.map(m => ({
-    role: m.role === 'assistant' ? 'model' : 'user',
-    parts: [
-      ...(m.text ? [{ text: m.text }] : []),
-      ...(m.images || []).map(i => ({ inline_data: { mime_type: i.mime, data: i.data } })),
-    ],
-  }));
+async function gemini({ model, key, history, params, signal, onText, onImage, onSig, onUsage }) {
+  const imageMode = isImageModel('gemini', model);
+  const contents = history.map(m => {
+    const parts = [];
+    if (m.text) parts.push({ text: m.text, ...(m.gsig ? { thoughtSignature: m.gsig } : {}) });
+    for (const i of m.images || []) {
+      if (!i.data) continue;
+      parts.push({ inline_data: { mime_type: i.mime, data: i.data }, ...(i.sig ? { thoughtSignature: i.sig } : {}) });
+    }
+    if (!parts.length) parts.push({ text: '…' });
+    return { role: m.role === 'assistant' ? 'model' : 'user', parts };
+  });
   const body = { contents, generationConfig: {} };
   if (params.system) body.systemInstruction = { parts: [{ text: params.system }] };
-  if (params.maxTokens) body.generationConfig.maxOutputTokens = params.maxTokens;
   if (params.useTemp) body.generationConfig.temperature = params.temperature;
+  if (imageMode) {
+    body.generationConfig.responseModalities = ['TEXT', 'IMAGE'];
+    if (params.imgAspect && params.imgAspect !== 'auto') body.generationConfig.imageConfig = { aspectRatio: params.imgAspect };
+  } else if (params.maxTokens) {
+    body.generationConfig.maxOutputTokens = params.maxTokens;
+  }
 
   const id = model.replace(/^models\//, '');
   const res = await fetch(
@@ -126,7 +210,14 @@ async function gemini({ model, key, history, params, signal, onText, onUsage }) 
     if (!j) continue;
     if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
     for (const part of j.candidates?.[0]?.content?.parts || []) {
-      if (part.text && !part.thought) onText(part.text);
+      if (part.thought) continue;
+      const inline = part.inlineData || part.inline_data;
+      if (inline?.data) {
+        onImage({ mime: inline.mimeType || inline.mime_type || 'image/png', data: inline.data, ...(part.thoughtSignature ? { sig: part.thoughtSignature } : {}) });
+        continue;
+      }
+      if (part.thoughtSignature) onSig(part.thoughtSignature);
+      if (part.text) onText(part.text);
     }
     const u = j.usageMetadata;
     if (u) onUsage({ in: u.promptTokenCount, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) });
@@ -146,16 +237,16 @@ const ANTHROPIC_HEADERS = key => ({
 
 async function anthropic({ model, key, history, params, signal, onText, onUsage }) {
   const messages = history.map(m => {
-    if (m.role === 'user' && m.images?.length) {
+    if (m.role === 'user' && m.images?.some(i => i.data)) {
       return {
         role: 'user',
         content: [
-          ...m.images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } })),
+          ...m.images.filter(i => i.data).map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } })),
           ...(m.text ? [{ type: 'text', text: m.text }] : []),
         ],
       };
     }
-    return { role: m.role, content: m.text };
+    return { role: m.role, content: textOf(m) };
   });
   const body = { model, messages, max_tokens: params.maxTokens || 4096, stream: true };
   if (params.system) body.system = params.system;
@@ -177,9 +268,12 @@ async function anthropic({ model, key, history, params, signal, onText, onUsage 
 }
 
 const IMPL = { openai, gemini, anthropic };
+const noop = () => {};
 
 export function streamChat(provider, opts) {
-  return IMPL[provider](opts);
+  const o = { onImage: noop, onSig: noop, onNote: noop, ...opts };
+  if (provider === 'openai' && isImageModel('openai', o.model)) return openaiImage(o);
+  return IMPL[provider](o);
 }
 
 // ---------- 模型清單 ----------
@@ -190,7 +284,7 @@ export async function fetchModels(provider, key) {
     const j = await res.json();
     return j.data
       .map(m => m.id)
-      .filter(id => /^(gpt|o\d|chatgpt)/.test(id) && !/(embed|tts|whisper|dall-e|audio|realtime|transcribe|image|moderation|search|instruct)/.test(id))
+      .filter(id => /^(gpt|o\d|chatgpt|dall-e)/.test(id) && !/(embed|tts|whisper|audio|realtime|transcribe|moderation|search|instruct)/.test(id))
       .sort((a, b) => b.localeCompare(a));
   }
   if (provider === 'gemini') {

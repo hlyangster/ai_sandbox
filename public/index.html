@@ -33,6 +33,28 @@
     <label class="field">
       <span>Max tokens</span>
       <input type="number" id="p-max" min="1" step="1" />
+      <small>繪圖模型不套用</small>
+    </label>
+    <label class="field">
+      <span>🎨 圖片比例</span>
+      <select id="p-aspect">
+        <option value="auto">自動</option>
+        <option value="1:1">1:1 正方形</option>
+        <option value="3:2">3:2 橫式</option>
+        <option value="2:3">2:3 直式</option>
+        <option value="16:9">16:9 寬螢幕</option>
+        <option value="9:16">9:16 手機直式</option>
+      </select>
+      <small>ChatGPT 會換算成最接近的尺寸</small>
+    </label>
+    <label class="field">
+      <span>🎨 圖片品質（ChatGPT）</span>
+      <select id="p-quality">
+        <option value="auto">自動</option>
+        <option value="low">低（快、便宜）</option>
+        <option value="medium">中</option>
+        <option value="high">高</option>
+      </select>
     </label>
   </section>
 
@@ -84,6 +106,14 @@
     </div>
     <ul id="history-list" class="history-list"></ul>
   </aside>
+
+  <div id="lightbox" class="lightbox hidden">
+    <img alt="生成的圖片" />
+    <div class="lb-actions">
+      <button id="lb-download" class="btn primary">下載圖片</button>
+      <button class="btn" data-close-lb>關閉</button>
+    </div>
+  </div>
 
   <div id="toast" class="toast hidden"></div>
 
